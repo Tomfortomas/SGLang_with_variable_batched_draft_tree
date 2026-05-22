@@ -339,6 +339,7 @@ class ServerArgs:
     # Variable draft tree: each sequence in a batch can have a different number of draft tokens
     variable_dt: bool = False
     anchor_ratio: float = 0.04
+    bounded_talon_cuda: bool = False  # use CUDA extension for bounded-talon anchor pruning
     # For ngram only
     speculative_ngram_min_match_window_size: int = 1
     speculative_ngram_max_match_window_size: int = 12
@@ -2379,6 +2380,12 @@ class ServerArgs:
             type=float,
             default=ServerArgs.anchor_ratio,
             help="Per-depth anchor pruning ratio for variable_dt mode (default 0.04).",
+        )
+        parser.add_argument(
+            "--bounded-talon-cuda",
+            action="store_true",
+            default=False,
+            help="Use the CUDA extension for bounded-talon anchor pruning (requires building bounded_talon/ first).",
         )
 
         # Expert parallelism

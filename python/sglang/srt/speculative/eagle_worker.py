@@ -65,6 +65,24 @@ from sglang.srt.utils import (
 if is_cuda():
     from sgl_kernel import segment_packbits
 
+
+# ── bounded_talon CUDA extension (optional, loaded lazily) ───────────────────
+_bounded_talon_cuda_fn = None
+try:
+    import os as _os
+    import sys as _sys
+    _bt_dir = _os.path.normpath(
+        _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "../../../../bounded_talon")
+    )
+    if _os.path.isdir(_bt_dir):
+        if _bt_dir not in _sys.path:
+            _sys.path.insert(0, _bt_dir)
+        _bt_build = _os.path.join(_bt_dir, "build")
+        if _os.path.isdir(_bt_build) and _bt_build not in _sys.path:
+            _sys.path.insert(0, _bt_build)
+        from bounded_talon import organize_draft_results_bounded_talon_cuda as _bounded_talon_cuda_fn
+except Exception:
+    pass
 logger = logging.getLogger(__name__)
 SGLANG_RETURN_ORIGINAL_LOGPROB = get_bool_env_var("SGLANG_RETURN_ORIGINAL_LOGPROB")
 
@@ -193,6 +211,12 @@ class EAGLEWorker(TpModelWorker):
         self.extend_lens = torch.empty((), dtype=torch.int64, device=self.device)
         self.variable_dt = server_args.variable_dt
         self.anchor_ratio = server_args.anchor_ratio
+        self.bounded_talon_cuda = server_args.bounded_talon_cuda
+        self._bt_fn = _bounded_talon_cuda_fn if self.bounded_talon_cuda else None
+        if self.bounded_talon_cuda and self._bt_fn is None:
+            logger.warning(
+                '[bounded_talon] CUDA extension not loaded; variable_dt will fall back to Python.'
+            )
 
     def init_attention_backend(self):
         # Create multi-step attn backends and cuda graph runners
@@ -664,7 +688,8 @@ class EAGLEWorker(TpModelWorker):
             hidden_states = logits_output.hidden_states
 
         if self.variable_dt:
-            parent_list, top_scores_index, draft_tokens, num_verify_tokens_per_seq = organize_draft_results_bounded_talon(
+            _org_fn = self._bt_fn if self._bt_fn is not None else organize_draft_results_bounded_talon
+            parent_list, top_scores_index, draft_tokens, num_verify_tokens_per_seq = _org_fn(
                     score_list, token_list, parents_list, self.speculative_num_draft_tokens,
                     anchor_ratio=self.anchor_ratio,
                 )
